@@ -24,7 +24,10 @@ body{font-family:-apple-system,"PingFang SC",sans-serif;background:var(--bg);col
 .punch{width:100%;padding:18px;border:none;border-radius:14px;background:var(--fg);color:var(--bg);font-size:18px;font-weight:600;margin-top:20px;cursor:pointer}
 .punch:active{opacity:.75}
 .ghost{width:100%;padding:12px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--sub);font-size:15px;margin-top:10px;cursor:pointer}
-.rule{font-size:13px;color:var(--sub);margin-top:10px;line-height:1.6}
+.rule{font-size:13px;color:var(--sub);margin-top:10px;line-height:1.6;display:none}
+.rule-header{font-size:13px;color:var(--sub);margin-top:10px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+.rule-header .arrow{transition:transform .2s;font-size:12px}
+.rule-header.open .arrow{transform:rotate(180deg)}
 .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:20px}
 .stat{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .stat .v{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px}
@@ -48,6 +51,23 @@ h4{font-size:14px;color:var(--sub);margin:24px 0 10px;font-weight:600}
 .form input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font-size:15px;font-variant-numeric:tabular-nums}
 .form .save{width:100%;padding:12px;border:none;border-radius:10px;background:var(--fg);color:var(--bg);font-size:15px;font-weight:600;cursor:pointer}
 .form .cancel{width:100%;padding:10px;border:none;background:transparent;color:var(--sub);font-size:14px;margin-top:6px;cursor:pointer}
+
+/* 新增样式 */
+.month-nav{display:flex;justify-content:space-between;align-items:center;margin:22px 0 8px}
+.month-nav button{background:none;border:none;font-size:22px;padding:4px 14px;color:var(--fg);cursor:pointer}
+.month-title{font-size:16px;font-weight:600}
+.quarter{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:8px}
+.quarter-header{display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+.quarter-total{font-size:20px;font-weight:700;margin-top:2px}
+.quarter-body{display:none;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.quarter.open .quarter-body{display:block}
+.month-row{display:flex;justify-content:space-between;font-size:14px;padding:5px 0;color:var(--sub)}
+.section-header{display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none;margin:24px 0 10px}
+.section-header h4{margin:0}
+.section-header .arrow{font-size:12px;color:var(--sub);transition:transform .2s}
+.section-header.open .arrow{transform:rotate(180deg)}
+.records-body{display:none}
+.records-body.show{display:block}
 </style>
 </head>
 <body>
@@ -74,7 +94,11 @@ h4{font-size:14px;color:var(--sub);margin:24px 0 10px;font-weight:600}
   <button class="cancel" id="addCancel">取消</button>
 </div>
 
-<div class="rule">计算规则：以整点 / 半点为准，零头不计（10:08 记 10:00；10:30–10:59 记 10:30；11:00 起算加班一小时）；当天工时满 5 小时自动扣 1 小时饭时。</div>
+<div class="rule-header" id="ruleHeader">
+  <span>计算规则说明</span>
+  <span class="arrow">▼</span>
+</div>
+<div class="rule" id="rule">计算规则：以整点 / 半点为准，零头不计（10:08 记 10:00；10:30–10:59 记 10:30；11:00 起算加班一小时）；当天工时满 5 小时自动扣 1 小时饭时；满 10 小时扣 2 小时。</div>
 
 <div class="stats">
   <div class="stat"><div class="l">今日工时</div><div class="v" id="today">0小时0分</div></div>
@@ -82,17 +106,41 @@ h4{font-size:14px;color:var(--sub);margin:24px 0 10px;font-weight:600}
   <div class="stat"><div class="l">出勤天数</div><div class="v" id="days">0天</div></div>
 </div>
 
+<!-- 月份切换 -->
+<div class="month-nav">
+  <button id="prevMonth">‹</button>
+  <div class="month-title" id="monthTitle">2026年11月</div>
+  <button id="nextMonth">›</button>
+</div>
+
+<!-- 季度汇总（可折叠） -->
+<div class="quarter" id="quarter">
+  <div class="quarter-header" id="quarterHeader">
+    <div>
+      <div style="font-size:13px;color:var(--sub)">本季度总工时</div>
+      <div class="quarter-total" id="quarterTotal">0小时0分</div>
+    </div>
+    <span class="arrow" id="quarterArrow">▼</span>
+  </div>
+  <div class="quarter-body" id="quarterBody"></div>
+</div>
+
 <h4>近 7 天</h4>
 <div class="bars" id="bars"></div>
 
-<h4>打卡记录</h4>
-<div id="list"></div>
+<div class="section-header open" id="recordsHeader">
+  <h4>打卡记录</h4>
+  <span class="arrow">▼</span>
+</div>
+<div class="records-body show" id="list"></div>
 
 <script>
 var KEY='worklog_v1',recs=[];
-var MEAL1=3600000, MEAL2=7200000;          // 1小时、2小时
-var THRESH1=18000000, THRESH2=36000000;    // 5小时、10小时
+var MEAL1=3600000, MEAL2=7200000;
+var THRESH1=18000000, THRESH2=36000000;
 try{recs=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){recs=[]}
+
+var viewDate = new Date(); // 当前查看的月份
 
 function pad(n){return n<10?'0'+n:''+n}
 function keyOf(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -121,8 +169,8 @@ function durOf(r,now){
 }
 
 function adjDay(raw){
-  if(raw >= THRESH2) return Math.max(0, raw - MEAL2); // ≥10小时扣2小时
-  if(raw >= THRESH1) return Math.max(0, raw - MEAL1); // ≥5小时扣1小时
+  if(raw >= THRESH2) return Math.max(0, raw - MEAL2);
+  if(raw >= THRESH1) return Math.max(0, raw - MEAL1);
   return raw;
 }
 
@@ -132,17 +180,19 @@ function render(now){
   document.getElementById('st').textContent = open ? '工作中 · '+hm(eff(open.in))+' 上班' : '未打卡';
   document.getElementById('dot').className = 'dot'+(open?'':' off');
 
-  var monthKey = todayKey.slice(0,7);
+  // 计算每天原始工时
   var rawByDay = {};
   for(var i=0;i<recs.length;i++){
     var r = recs[i];
     rawByDay[r.date] = (rawByDay[r.date]||0) + durOf(r, now);
   }
 
+  // 今日 + 本月（始终显示真实本月，不受切换影响）
+  var realMonthKey = todayKey.slice(0,7);
   var mTotal=0, days={}, tTotal=0;
   for(var k in rawByDay){
     var adj = adjDay(rawByDay[k]);
-    if(k.slice(0,7) === monthKey){
+    if(k.slice(0,7) === realMonthKey){
       mTotal += adj;
       days[k] = 1;
     }
@@ -153,76 +203,111 @@ function render(now){
   document.getElementById('month').textContent = fmt(mTotal);
   document.getElementById('days').textContent = Object.keys(days).length + '天';
 
-  // ========== 按月份分组显示全部记录 ==========
+  // 更新月份标题
+  var vy = viewDate.getFullYear();
+  var vm = viewDate.getMonth()+1;
+  document.getElementById('monthTitle').textContent = vy + '年' + vm + '月';
+
+  // 季度汇总
+  renderQuarter(rawByDay);
+
+  // 打卡记录（只显示当前查看月份）
+  renderRecords(rawByDay, now);
+
+  // 近7天柱状图（始终是真实近7天）
+  renderBars(rawByDay);
+}
+
+function renderQuarter(rawByDay){
+  var y = viewDate.getFullYear();
+  var m = viewDate.getMonth(); // 0-11
+  var q = Math.floor(m / 3);
+  var startM = q * 3;
+
+  var total = 0;
+  var html = '';
+  for(var i=0;i<3;i++){
+    var mm = startM + i;
+    var key = y + '-' + pad(mm+1);
+    var sum = 0;
+    for(var k in rawByDay){
+      if(k.slice(0,7) === key) sum += adjDay(rawByDay[k]);
+    }
+    total += sum;
+    html += '<div class="month-row"><span>'+(mm+1)+'月</span><span>'+fmt(sum)+'</span></div>';
+  }
+  document.getElementById('quarterTotal').textContent = fmt(total);
+  document.getElementById('quarterBody').innerHTML = html || '<div style="color:var(--faint);font-size:13px">本季度暂无记录</div>';
+}
+
+function renderRecords(rawByDay, now){
   var list = document.getElementById('list');
   list.innerHTML = '';
 
-  if(!recs.length){
-    list.innerHTML = '<div class="empty">还没有记录，点上面的按钮打卡吧。</div>';
-  } else {
-    // 按月份分组
-    var byMonth = {};
-    recs.forEach(function(r){
-      var m = r.date.slice(0,7); // YYYY-MM
-      if(!byMonth[m]) byMonth[m] = [];
-      byMonth[m].push(r);
-    });
+  var viewKey = viewDate.getFullYear() + '-' + pad(viewDate.getMonth()+1);
+  var monthRecs = recs.filter(function(r){ return r.date.slice(0,7) === viewKey; });
 
-    // 月份倒序（最新月在前）
-    var months = Object.keys(byMonth).sort().reverse();
-
-    months.forEach(function(m){
-      // 月份标题
-      var title = document.createElement('div');
-      title.style.cssText = 'font-size:13px;color:var(--sub);margin:18px 0 8px;font-weight:600';
-      title.textContent = m.replace('-','年') + '月';
-      list.appendChild(title);
-
-      // 该月记录按时间倒序
-      byMonth[m].sort(function(a,b){return b.in - a.in}).forEach(function(r){
-        var raw = rawByDay[r.date]||0;
-        var adj = adjDay(raw);
-        var mealText = '';
-        if(raw >= THRESH2) mealText = ' · 已扣饭时2小时';
-        else if(raw >= THRESH1) mealText = ' · 已扣饭时1小时';
-
-        var row = document.createElement('div');
-        row.className = 'row';
-
-        var left = document.createElement('div');
-        left.innerHTML =
-          '<div style="font-size:15px;font-weight:600">'+r.date+'</div>'+
-          '<div class="times">'+hm(eff(r.in))+' – '+(r.out!=null ? hm(eff(r.out)) : '进行中…')+'</div>'+
-          '<div class="raw">实际打卡 '+hm(r.in)+(r.out!=null?' – '+hm(r.out):'')+(r.manual?' · 补卡':'')+mealText+'</div>';
-
-        var right = document.createElement('div');
-        right.style.cssText = 'display:flex;align-items:center;gap:8px';
-
-        var dur = document.createElement('span');
-        dur.className = 'dur';
-        dur.textContent = fmt(adj);
-
-        var del = document.createElement('button');
-        del.className = 'del';
-        del.textContent = '删除';
-        del.onclick = function(){
-          if(confirm('删除 '+r.date+' 这条记录？')){
-            recs = recs.filter(function(x){return x.id !== r.id});
-            save();
-            render(Date.now());
-          }
-        };
-
-        right.appendChild(dur);
-        right.appendChild(del);
-        row.appendChild(left);
-        row.appendChild(right);
-        list.appendChild(row);
-      });
-    });
+  if(!monthRecs.length){
+    list.innerHTML = '<div class="empty">本月还没有记录</div>';
+    return;
   }
 
-  // 近7天柱状图
+  // 按日期倒序
+  monthRecs.sort(function(a,b){ return b.in - a.in; });
+
+  // 按天聚合显示（同一天可能有多条？但原逻辑一天一条更常见）
+  var byDay = {};
+  monthRecs.forEach(function(r){
+    if(!byDay[r.date]) byDay[r.date] = [];
+    byDay[r.date].push(r);
+  });
+
+  Object.keys(byDay).sort().reverse().forEach(function(date){
+    var dayRecs = byDay[date];
+    var raw = rawByDay[date] || 0;
+    var adj = adjDay(raw);
+    var mealText = '';
+    if(raw >= THRESH2) mealText = ' · 已扣饭时2小时';
+    else if(raw >= THRESH1) mealText = ' · 已扣饭时1小时';
+
+    dayRecs.forEach(function(r){
+      var row = document.createElement('div');
+      row.className = 'row';
+
+      var left = document.createElement('div');
+      left.innerHTML =
+        '<div style="font-size:15px;font-weight:600">'+r.date+'</div>'+
+        '<div class="times">'+hm(eff(r.in))+' – '+(r.out!=null ? hm(eff(r.out)) : '进行中…')+'</div>'+
+        '<div class="raw">实际打卡 '+hm(r.in)+(r.out!=null?' – '+hm(r.out):'')+(r.manual?' · 补卡':'')+mealText+'</div>';
+
+      var right = document.createElement('div');
+      right.style.cssText = 'display:flex;align-items:center;gap:8px';
+
+      var dur = document.createElement('span');
+      dur.className = 'dur';
+      dur.textContent = fmt(adj);
+
+      var del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '删除';
+      del.onclick = function(){
+        if(confirm('删除 '+r.date+' 这条记录？')){
+          recs = recs.filter(function(x){return x.id !== r.id});
+          save();
+          render(Date.now());
+        }
+      };
+
+      right.appendChild(dur);
+      right.appendChild(del);
+      row.appendChild(left);
+      row.appendChild(right);
+      list.appendChild(row);
+    });
+  });
+}
+
+function renderBars(rawByDay){
   var bars = document.getElementById('bars');
   bars.innerHTML = '';
   var wd = ['日','一','二','三','四','五','六'];
@@ -250,6 +335,35 @@ function render(now){
   }
 }
 
+// 月份切换
+document.getElementById('prevMonth').onclick = function(){
+  viewDate.setMonth(viewDate.getMonth()-1);
+  render(Date.now());
+};
+document.getElementById('nextMonth').onclick = function(){
+  viewDate.setMonth(viewDate.getMonth()+1);
+  render(Date.now());
+};
+
+// 折叠交互
+document.getElementById('ruleHeader').onclick = function(){
+  this.classList.toggle('open');
+  var rule = document.getElementById('rule');
+  rule.style.display = rule.style.display === 'block' ? 'none' : 'block';
+};
+
+document.getElementById('quarterHeader').onclick = function(){
+  document.getElementById('quarter').classList.toggle('open');
+  document.getElementById('quarterArrow').textContent =
+    document.getElementById('quarter').classList.contains('open') ? '▲' : '▼';
+};
+
+document.getElementById('recordsHeader').onclick = function(){
+  this.classList.toggle('open');
+  document.getElementById('list').classList.toggle('show');
+};
+
+// 打卡逻辑（保持原样）
 document.getElementById('btn').onclick = function(){
   var now = Date.now();
   var o = findOpen();
