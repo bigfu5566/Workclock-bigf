@@ -116,8 +116,7 @@ function findOpen(){
 }
 
 function durOf(r,now){
-  // 防止未下班记录时间过长导致显示几十小时
-  var end = r.out!=null ? eff(r.out) : Math.min(eff(now), eff(r.in) + 16*3600000); // 最多按16小时算
+  var end = r.out!=null ? eff(r.out) : Math.min(eff(now), eff(r.in) + 16*3600000);
   return Math.max(0, end - eff(r.in));
 }
 
@@ -154,53 +153,72 @@ function render(now){
   document.getElementById('month').textContent = fmt(mTotal);
   document.getElementById('days').textContent = Object.keys(days).length + '天';
 
-  // 记录列表
+  // ========== 按月份分组显示全部记录 ==========
   var list = document.getElementById('list');
   list.innerHTML = '';
-  var sorted = recs.slice().sort(function(a,b){return b.in - a.in}).slice(0,15);
 
-  if(!sorted.length){
+  if(!recs.length){
     list.innerHTML = '<div class="empty">还没有记录，点上面的按钮打卡吧。</div>';
   } else {
-    sorted.forEach(function(r){
-      var raw = rawByDay[r.date]||0;
-      var adj = adjDay(raw);
-      var mealText = '';
-      if(raw >= THRESH2) mealText = ' · 已扣饭时2小时';
-      else if(raw >= THRESH1) mealText = ' · 已扣饭时1小时';
+    // 按月份分组
+    var byMonth = {};
+    recs.forEach(function(r){
+      var m = r.date.slice(0,7); // YYYY-MM
+      if(!byMonth[m]) byMonth[m] = [];
+      byMonth[m].push(r);
+    });
 
-      var row = document.createElement('div');
-      row.className = 'row';
+    // 月份倒序（最新月在前）
+    var months = Object.keys(byMonth).sort().reverse();
 
-      var left = document.createElement('div');
-      left.innerHTML =
-        '<div style="font-size:15px;font-weight:600">'+r.date+'</div>'+
-        '<div class="times">'+hm(eff(r.in))+' – '+(r.out!=null ? hm(eff(r.out)) : '进行中…')+'</div>'+
-        '<div class="raw">实际打卡 '+hm(r.in)+(r.out!=null?' – '+hm(r.out):'')+(r.manual?' · 补卡':'')+mealText+'</div>';
+    months.forEach(function(m){
+      // 月份标题
+      var title = document.createElement('div');
+      title.style.cssText = 'font-size:13px;color:var(--sub);margin:18px 0 8px;font-weight:600';
+      title.textContent = m.replace('-','年') + '月';
+      list.appendChild(title);
 
-      var right = document.createElement('div');
-      right.style.cssText = 'display:flex;align-items:center;gap:8px';
+      // 该月记录按时间倒序
+      byMonth[m].sort(function(a,b){return b.in - a.in}).forEach(function(r){
+        var raw = rawByDay[r.date]||0;
+        var adj = adjDay(raw);
+        var mealText = '';
+        if(raw >= THRESH2) mealText = ' · 已扣饭时2小时';
+        else if(raw >= THRESH1) mealText = ' · 已扣饭时1小时';
 
-      var dur = document.createElement('span');
-      dur.className = 'dur';
-      dur.textContent = fmt(adj);
+        var row = document.createElement('div');
+        row.className = 'row';
 
-      var del = document.createElement('button');
-      del.className = 'del';
-      del.textContent = '删除';
-      del.onclick = function(){
-        if(confirm('删除 '+r.date+' 这条记录？')){
-          recs = recs.filter(function(x){return x.id !== r.id});
-          save();
-          render(Date.now());
-        }
-      };
+        var left = document.createElement('div');
+        left.innerHTML =
+          '<div style="font-size:15px;font-weight:600">'+r.date+'</div>'+
+          '<div class="times">'+hm(eff(r.in))+' – '+(r.out!=null ? hm(eff(r.out)) : '进行中…')+'</div>'+
+          '<div class="raw">实际打卡 '+hm(r.in)+(r.out!=null?' – '+hm(r.out):'')+(r.manual?' · 补卡':'')+mealText+'</div>';
 
-      right.appendChild(dur);
-      right.appendChild(del);
-      row.appendChild(left);
-      row.appendChild(right);
-      list.appendChild(row);
+        var right = document.createElement('div');
+        right.style.cssText = 'display:flex;align-items:center;gap:8px';
+
+        var dur = document.createElement('span');
+        dur.className = 'dur';
+        dur.textContent = fmt(adj);
+
+        var del = document.createElement('button');
+        del.className = 'del';
+        del.textContent = '删除';
+        del.onclick = function(){
+          if(confirm('删除 '+r.date+' 这条记录？')){
+            recs = recs.filter(function(x){return x.id !== r.id});
+            save();
+            render(Date.now());
+          }
+        };
+
+        right.appendChild(dur);
+        right.appendChild(del);
+        row.appendChild(left);
+        row.appendChild(right);
+        list.appendChild(row);
+      });
     });
   }
 
